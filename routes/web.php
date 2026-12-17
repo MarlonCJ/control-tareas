@@ -6,6 +6,7 @@ use App\Enums\ModuleKey;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\RecurringTaskController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\StudyScheduleController;
 use App\Http\Controllers\TaskController;
@@ -47,6 +48,16 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::put('/tasks/{task}', [TaskController::class, 'update'])->name('tasks.update');
         Route::patch('/tasks/{task}/status', [TaskController::class, 'updateStatus'])->name('tasks.status.update');
         Route::delete('/tasks/{task}', [TaskController::class, 'destroy'])->name('tasks.destroy');
+    });
+
+    Route::middleware('module:'.ModuleKey::RecurringTasks->value)->group(function (): void {
+        Route::get('/recurring-tasks', [RecurringTaskController::class, 'index'])->name('modules.recurring_tasks');
+        Route::get('/recurring-tasks/create', [RecurringTaskController::class, 'create'])->name('recurring-tasks.create');
+        Route::post('/recurring-tasks', [RecurringTaskController::class, 'store'])->name('recurring-tasks.store');
+        Route::get('/recurring-tasks/{recurringTask}/edit', [RecurringTaskController::class, 'edit'])->name('recurring-tasks.edit');
+        Route::put('/recurring-tasks/{recurringTask}', [RecurringTaskController::class, 'update'])->name('recurring-tasks.update');
+        Route::post('/recurring-tasks/generate-today', [RecurringTaskController::class, 'generateToday'])->name('recurring-tasks.generate-today');
+        Route::delete('/recurring-tasks/{recurringTask}', [RecurringTaskController::class, 'destroy'])->name('recurring-tasks.destroy');
     });
 
     Route::middleware('module:'.ModuleKey::WorkGroups->value)->group(function (): void {

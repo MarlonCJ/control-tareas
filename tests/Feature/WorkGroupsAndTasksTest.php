@@ -133,9 +133,10 @@ class WorkGroupsAndTasksTest extends TestCase
             ->assertSee('Completada por: '.$member->name);
     }
 
-    public function test_marking_task_incomplete_records_closed_incomplete_timestamp_and_soft_delete_works(): void
+    public function test_marking_task_incomplete_records_closed_incomplete_timestamp_and_only_admin_can_delete(): void
     {
         $user = $this->createUserWithModules([ModuleKey::Tasks]);
+        $admin = $this->createUserWithModules([ModuleKey::Tasks], UserRole::Admin);
 
         $task = Task::query()->create([
             'created_by' => $user->id,
@@ -145,6 +146,21 @@ class WorkGroupsAndTasksTest extends TestCase
             'allocated_minutes' => 45,
         ]);
         $task->assignees()->attach($user->id);
+
+        // Regular user can customize/edit their task after creation
+        $this->actingAs($user)
+            ->put(route('tasks.update', $task), [
+                'title' => 'Ensayo de Arquitectura v2',
+                'description' => 'Actualizado tras revisión',
+                'status' => TaskStatus::InProgress->value,
+                'priority' => TaskPriority::High->value,
+                'allocated_minutes' => 60,
+                'assignees' => [$user->id],
+            ])
+            ->assertRedirect(route('tasks.show', $task));
+
+        $task->refresh();
+        $this->assertEquals('Ensayo de Arquitectura v2', $task->title);
 
         $this->actingAs($user)
             ->patch(route('tasks.status.update', $task), [
@@ -158,7 +174,15 @@ class WorkGroupsAndTasksTest extends TestCase
         $this->assertNull($task->completed_at);
         $this->assertNotNull($task->closed_incomplete_at);
 
+        // Regular user CANNOT delete tasks
         $this->actingAs($user)
+            ->delete(route('tasks.destroy', $task))
+            ->assertForbidden();
+
+        $this->assertNotSoftDeleted('tasks', ['id' => $task->id]);
+
+        // Admin CAN delete tasks
+        $this->actingAs($admin)
             ->delete(route('tasks.destroy', $task))
             ->assertRedirect(route('modules.tasks'));
 

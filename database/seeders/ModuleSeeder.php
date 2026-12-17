@@ -18,16 +18,20 @@ class ModuleSeeder extends Seeder
                 'sort_order' => 1,
             ],
             [
-                'key' => ModuleKey::StudyPlanner,
+                'key' => ModuleKey::RecurringTasks,
                 'sort_order' => 2,
             ],
             [
-                'key' => ModuleKey::WorkGroups,
+                'key' => ModuleKey::StudyPlanner,
                 'sort_order' => 3,
             ],
             [
-                'key' => ModuleKey::Timeline,
+                'key' => ModuleKey::WorkGroups,
                 'sort_order' => 4,
+            ],
+            [
+                'key' => ModuleKey::Timeline,
+                'sort_order' => 5,
             ],
         ];
 

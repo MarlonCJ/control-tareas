@@ -20,6 +20,7 @@ class Task extends Model
      */
     protected $fillable = [
         'work_group_id',
+        'recurring_task_id',
         'created_by',
         'completed_by',
         'title',

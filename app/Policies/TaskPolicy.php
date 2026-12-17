@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Policies;
 
 use App\Enums\ModuleKey;
-use App\Enums\WorkGroupRole;
 use App\Models\Task;
 use App\Models\User;
 
@@ -50,28 +49,7 @@ class TaskPolicy
 
     public function update(User $user, Task $task): bool
     {
-        if ($user->isAdmin()) {
-            return true;
-        }
-
-        if (! $user->hasModule(ModuleKey::Tasks)) {
-            return false;
-        }
-
-        if ($task->created_by === $user->id) {
-            return true;
-        }
-
-        if ($task->work_group_id !== null) {
-            return $task->workGroup()
-                ->whereHas('members', function ($q) use ($user): void {
-                    $q->where('users.id', $user->id)
-                        ->where('work_group_user.role', WorkGroupRole::Leader->value);
-                })
-                ->exists();
-        }
-
-        return false;
+        return $this->view($user, $task);
     }
 
     public function updateStatus(User $user, Task $task): bool
@@ -81,6 +59,6 @@ class TaskPolicy
 
     public function delete(User $user, Task $task): bool
     {
-        return $this->update($user, $task);
+        return $user->isAdmin();
     }
 }
