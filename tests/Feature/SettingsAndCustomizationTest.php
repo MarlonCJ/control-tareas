@@ -111,4 +111,35 @@ class SettingsAndCustomizationTest extends TestCase
             ->assertSee('Mi Espacio Pro')
             ->assertSee('--app-sidebar-bg: #172554');
     }
+
+    public function test_admin_can_toggle_windows_background_agent_from_ui_with_one_click(): void
+    {
+        \Illuminate\Support\Facades\Process::fake();
+
+        $admin = User::factory()->create([
+            'role' => UserRole::Admin,
+            'is_active' => true,
+        ]);
+
+        $regularUser = User::factory()->create([
+            'role' => UserRole::User,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($regularUser)
+            ->post(route('settings.desktop-agent.install'))
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->post(route('settings.desktop-agent.install'))
+            ->assertRedirect(route('settings.index'));
+
+        $this->actingAs($admin)
+            ->post(route('settings.desktop-agent.uninstall'))
+            ->assertRedirect(route('settings.index'));
+
+        $this->actingAs($regularUser)
+            ->post(route('settings.desktop-agent.test'))
+            ->assertRedirect(route('settings.index'));
+    }
 }

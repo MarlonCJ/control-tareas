@@ -172,6 +172,8 @@ readonly class RecurringTaskCalendarService
                     'last_generated_for_date' => $targetDate->toDateString(),
                 ]);
 
+                app(TaskAlarmService::class)->notifyRecurringTaskCreated($task);
+
                 $createdCount++;
             });
         }

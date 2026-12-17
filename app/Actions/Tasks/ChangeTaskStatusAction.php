@@ -7,12 +7,14 @@ namespace App\Actions\Tasks;
 use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\TaskAlarmService;
 use Illuminate\Support\Carbon;
 
 readonly class ChangeTaskStatusAction
 {
     public function execute(Task $task, TaskStatus $newStatus, ?User $actor = null): Task
     {
+        $previousStatus = $task->status;
         $now = Carbon::now();
 
         $updates = [
@@ -44,7 +46,14 @@ readonly class ChangeTaskStatusAction
         };
 
         $task->update($updates);
+        $freshTask = $task->refresh();
 
-        return $task->refresh();
+        if ($previousStatus !== $newStatus && app()->bound(TaskAlarmService::class)) {
+            app(TaskAlarmService::class)->notifyStatusChange($freshTask, $newStatus, $actor);
+        } elseif ($previousStatus !== $newStatus) {
+            app()->make(TaskAlarmService::class)->notifyStatusChange($freshTask, $newStatus, $actor);
+        }
+
+        return $freshTask;
     }
 }

@@ -245,4 +245,72 @@
             </form>
         </section>
     @endif
+
+    {{-- Agente en segundo plano para Windows (1 clic, sin comandos) --}}
+    <section class="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="flex items-start gap-3">
+                <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700 shrink-0">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+                    </svg>
+                </span>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="text-base font-semibold text-slate-900">Notificaciones en Segundo Plano (Windows)</h2>
+                        @if(!empty($agentStatus['running']))
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                                <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+                                Activo en segundo plano
+                            </span>
+                        @elseif(!empty($agentStatus['installed']))
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                                <span class="h-2 w-2 rounded-full bg-amber-500"></span>
+                                Instalado (detenido)
+                            </span>
+                        @else
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                                <span class="h-2 w-2 rounded-full bg-slate-400"></span>
+                                Desactivado
+                            </span>
+                        @endif
+                    </div>
+                    <p class="text-xs text-slate-600 mt-1">
+                        Activa este servicio con un solo clic para recibir alertas de inicio de tareas, estado naranja, estado rojo, tareas no terminadas y alarma sonora de 5 segundos directamente en Windows, incluso con el navegador cerrado.
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <form method="POST" action="{{ route('settings.desktop-agent.test') }}">
+                    @csrf
+                    <button type="submit"
+                            class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                        Probar alarma (5 seg)
+                    </button>
+                </form>
+
+                @if($user->isAdmin())
+                    @if(!empty($agentStatus['running']))
+                        <form method="POST" action="{{ route('settings.desktop-agent.uninstall') }}">
+                            @csrf
+                            <button type="submit"
+                                    class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer">
+                                Desactivar agente
+                            </button>
+                        </form>
+                    @else
+                        <form method="POST" action="{{ route('settings.desktop-agent.install') }}">
+                            @csrf
+                            <button type="submit"
+                                    class="rounded-lg px-4 py-2 text-xs font-semibold text-white hover:opacity-90 transition cursor-pointer"
+                                    style="background-color: var(--app-primary)">
+                                Activar en Windows
+                            </button>
+                        </form>
+                    @endif
+                @endif
+            </div>
+        </div>
+    </section>
 @endsection

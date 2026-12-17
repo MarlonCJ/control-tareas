@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initThemePresets();
     initKanbanBoard(csrfToken);
     initTrafficLights(csrfToken);
+    initAlarmCenter(csrfToken);
 });
 
 function initSidebar() {
@@ -267,4 +268,282 @@ function initTrafficLights(csrfToken) {
 
     tick();
     window.setInterval(tick, 1000);
+}
+
+
+function initAlarmCenter(csrfToken) {
+    const root = document.querySelector('[data-alarm-center]');
+    if (!root) {
+        return;
+    }
+
+    const pollUrl = root.dataset.pollUrl;
+    const readAllUrl = root.dataset.readAllUrl;
+    const testUrl = root.dataset.testUrl;
+    const swUrl = root.dataset.swUrl || '/sw.js';
+
+    const toggleBtn = root.querySelector('[data-alarm-toggle]');
+    const panel = root.querySelector('[data-alarm-panel]');
+    const badge = root.querySelector('[data-alarm-badge]');
+    const listEl = root.querySelector('[data-alarm-list]');
+    const statusEl = root.querySelector('[data-alarm-permission-status]');
+    const enableOsBtn = root.querySelector('[data-alarm-enable-os]');
+    const soundToggle = root.querySelector('[data-alarm-sound-toggle]');
+    const readAllBtn = root.querySelector('[data-alarm-read-all]');
+    const testBtn = root.querySelector('[data-alarm-test]');
+
+    const soundKey = 'control_tareas.alarm_sound';
+    if (soundToggle) {
+        const saved = window.localStorage.getItem(soundKey);
+        soundToggle.checked = saved === null ? true : saved === '1';
+        soundToggle.addEventListener('change', () => {
+            window.localStorage.setItem(soundKey, soundToggle.checked ? '1' : '0');
+        });
+    }
+
+    let swRegistration = null;
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register(swUrl).then((reg) => {
+            swRegistration = reg;
+        }).catch(() => {});
+    }
+
+    const updatePermissionUI = () => {
+        if (!('Notification' in window)) {
+            if (statusEl) statusEl.textContent = 'Tu navegador no soporta alertas de escritorio.';
+            enableOsBtn?.classList.add('hidden');
+            return;
+        }
+
+        const perm = Notification.permission;
+        if (perm === 'granted') {
+            if (statusEl) statusEl.textContent = 'Alertas de Windows activadas';
+            enableOsBtn?.classList.add('hidden');
+        } else if (perm === 'denied') {
+            if (statusEl) statusEl.textContent = 'Bloqueadas en el navegador (permite en candado URL)';
+            enableOsBtn?.classList.add('hidden');
+        } else {
+            if (statusEl) statusEl.textContent = 'Activa las alertas para recibir avisos en Windows';
+            enableOsBtn?.classList.remove('hidden');
+        }
+    };
+
+    updatePermissionUI();
+
+    enableOsBtn?.addEventListener('click', async () => {
+        if (!('Notification' in window)) return;
+        await Notification.requestPermission();
+        updatePermissionUI();
+    });
+
+    toggleBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        panel?.classList.toggle('hidden');
+    });
+
+    document.addEventListener('click', (e) => {
+        if (panel && !panel.classList.contains('hidden') && !root.contains(e.target)) {
+            panel.classList.add('hidden');
+        }
+    });
+
+    const playAlarmTone = (type) => {
+        if (soundToggle && !soundToggle.checked) {
+            return;
+        }
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+
+            const playBeep = (freq, startOffset, duration) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type === 'time_critical' || type === 'task_incomplete' ? 'triangle' : 'sine';
+                osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
+                gain.gain.setValueAtTime(0.001, ctx.currentTime + startOffset);
+                gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + startOffset + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + duration);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(ctx.currentTime + startOffset);
+                osc.stop(ctx.currentTime + startOffset + duration);
+            };
+
+            const totalSeconds = 5;
+            const pulseInterval = 0.5;
+            const pulseCount = Math.floor(totalSeconds / pulseInterval);
+
+            let freqA = 880;
+            let freqB = 660;
+            if (type === 'task_completed') {
+                freqA = 587.33;
+                freqB = 783.99;
+            } else if (type === 'time_warning') {
+                freqA = 740;
+                freqB = 587.33;
+            } else if (type === 'task_started') {
+                freqA = 659.25;
+                freqB = 880;
+            }
+
+            for (let i = 0; i < pulseCount; i++) {
+                const freq = i % 2 === 0 ? freqA : freqB;
+                playBeep(freq, i * pulseInterval, 0.32);
+            }
+        } catch {
+            // Audio blocked before user interaction
+        }
+    };
+
+    const showOsNotification = async (item) => {
+        playAlarmTone(item.type);
+
+        if ('Notification' in window && Notification.permission === 'granted') {
+            const options = {
+                body: item.body,
+                tag: `task-alarm-${item.id}`,
+                requireInteraction: item.type === 'time_critical' || item.type === 'task_incomplete',
+                data: { url: item.action_url || '/dashboard' },
+            };
+
+            try {
+                if (swRegistration && swRegistration.showNotification) {
+                    await swRegistration.showNotification(item.title, options);
+                    return;
+                }
+                const notif = new Notification(item.title, options);
+                notif.onclick = () => {
+                    window.focus();
+                    if (item.action_url) {
+                        window.location.href = item.action_url;
+                    }
+                    notif.close();
+                };
+            } catch {
+                // Fallback ignored
+            }
+        }
+    };
+
+    const typeDotClass = (type) => {
+        switch (type) {
+            case 'task_completed': return 'bg-emerald-500';
+            case 'time_warning': return 'bg-amber-500';
+            case 'time_critical':
+            case 'task_incomplete': return 'bg-rose-600';
+            default: return 'bg-indigo-600';
+        }
+    };
+
+    const renderList = (recent, unreadCount) => {
+        if (badge) {
+            if (unreadCount > 0) {
+                badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        if (!listEl) return;
+        listEl.innerHTML = '';
+
+        if (!recent || recent.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'p-4 text-xs text-slate-400 text-center';
+            empty.textContent = 'Sin notificaciones recientes.';
+            listEl.appendChild(empty);
+            return;
+        }
+
+        recent.forEach((item) => {
+            const link = document.createElement('a');
+            link.href = item.action_url || '#';
+            link.className = `block px-4 py-3 hover:bg-slate-50 transition ${item.read ? 'opacity-70' : 'bg-indigo-50/30'}`;
+
+            const row = document.createElement('div');
+            row.className = 'flex items-start gap-2.5';
+
+            const dot = document.createElement('span');
+            dot.className = `mt-1.5 h-2 w-2 rounded-full shrink-0 ${typeDotClass(item.type)}`;
+
+            const content = document.createElement('div');
+            content.className = 'min-w-0 flex-1';
+
+            const title = document.createElement('p');
+            title.className = 'text-xs font-semibold text-slate-900';
+            title.textContent = item.title;
+
+            const body = document.createElement('p');
+            body.className = 'text-xs text-slate-600 mt-0.5';
+            body.textContent = item.body;
+
+            const time = document.createElement('p');
+            time.className = 'text-[10px] text-slate-400 mt-1';
+            time.textContent = item.time_ago || '';
+
+            content.appendChild(title);
+            content.appendChild(body);
+            content.appendChild(time);
+            row.appendChild(dot);
+            row.appendChild(content);
+            link.appendChild(row);
+
+            link.addEventListener('click', () => {
+                fetch(`/notifications/${item.id}/read`, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+                    keepalive: true,
+                }).catch(() => {});
+            });
+
+            listEl.appendChild(link);
+        });
+    };
+
+    const poll = async () => {
+        if (!pollUrl) return;
+        try {
+            const res = await fetch(pollUrl, { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) return;
+            const data = await res.json();
+            renderList(data.recent || [], Number(data.unread_count || 0));
+
+            if (Array.isArray(data.dispatch)) {
+                for (const item of data.dispatch) {
+                    await showOsNotification(item);
+                }
+            }
+        } catch {
+            // Silent retry on next interval
+        }
+    };
+
+    readAllBtn?.addEventListener('click', async () => {
+        if (!readAllUrl) return;
+        await fetch(readAllUrl, {
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+        });
+        poll();
+    });
+
+    testBtn?.addEventListener('click', async () => {
+        if ('Notification' in window && Notification.permission === 'default') {
+            await Notification.requestPermission();
+            updatePermissionUI();
+        }
+        if (!testUrl) return;
+        const res = await fetch(testUrl, {
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+        });
+        if (res.ok) {
+            await poll();
+        }
+    });
+
+    poll();
+    window.setInterval(poll, 15000);
 }

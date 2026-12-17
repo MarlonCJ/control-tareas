@@ -6,6 +6,7 @@ use App\Enums\ModuleKey;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\RecurringTaskController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\StudyScheduleController;
@@ -31,12 +32,22 @@ Route::middleware(['auth', 'active'])->group(function (): void {
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
+    Route::prefix('notifications')->name('notifications.')->group(function (): void {
+        Route::get('/poll', [NotificationController::class, 'poll'])->name('poll');
+        Route::post('/read-all', [NotificationController::class, 'markAllRead'])->name('read-all');
+        Route::post('/test', [NotificationController::class, 'sendTest'])->name('test');
+        Route::post('/{notification}/read', [NotificationController::class, 'markRead'])->name('read');
+    });
+
     Route::prefix('settings')->name('settings.')->group(function (): void {
         Route::get('/', [SettingsController::class, 'index'])->name('index');
         Route::put('/profile', [SettingsController::class, 'updateProfile'])->name('profile.update');
         Route::put('/password', [SettingsController::class, 'updatePassword'])->name('password.update');
         Route::put('/system', [SettingsController::class, 'updateSystem'])->middleware('admin')->name('system.update');
         Route::post('/system/reset-colors', [SettingsController::class, 'resetSystemColors'])->middleware('admin')->name('system.reset-colors');
+        Route::post('/desktop-agent/install', [SettingsController::class, 'installDesktopAgent'])->middleware('admin')->name('desktop-agent.install');
+        Route::post('/desktop-agent/uninstall', [SettingsController::class, 'uninstallDesktopAgent'])->middleware('admin')->name('desktop-agent.uninstall');
+        Route::post('/desktop-agent/test', [SettingsController::class, 'testDesktopAgent'])->name('desktop-agent.test');
     });
 
     Route::middleware('module:'.ModuleKey::Tasks->value)->group(function (): void {

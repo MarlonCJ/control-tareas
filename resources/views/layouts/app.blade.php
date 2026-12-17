@@ -193,6 +193,60 @@
 
             @if($authUser)
                 <div class="flex items-center gap-3">
+                    {{-- Centro de Alarmas y Notificaciones Windows --}}
+                    <div class="relative"
+                         data-alarm-center
+                         data-poll-url="{{ route('notifications.poll') }}"
+                         data-read-all-url="{{ route('notifications.read-all') }}"
+                         data-test-url="{{ route('notifications.test') }}"
+                         data-sw-url="{{ asset('sw.js') }}">
+                        <button type="button" data-alarm-toggle title="Alarmas y notificaciones"
+                                class="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+                            </svg>
+                            <span data-alarm-badge
+                                  class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-[10px] font-bold text-white flex items-center justify-center">
+                                0
+                            </span>
+                        </button>
+
+                        <div data-alarm-panel
+                             class="hidden absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-slate-200 bg-white shadow-lg z-50 overflow-hidden">
+                            <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                                <div>
+                                    <p class="text-sm font-semibold text-slate-900">Alarmas y Notificaciones</p>
+                                    <p data-alarm-permission-status class="text-[11px] text-slate-500">Comprobando permisos...</p>
+                                </div>
+                                <button type="button" data-alarm-read-all class="text-xs font-medium text-indigo-600 hover:underline cursor-pointer">
+                                    Marcar leídas
+                                </button>
+                            </div>
+
+                            <div class="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-white">
+                                <button type="button" data-alarm-enable-os
+                                        class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer">
+                                    Activar alertas Windows
+                                </button>
+
+                                <div class="flex items-center gap-2">
+                                    <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                                        <input type="checkbox" data-alarm-sound-toggle class="rounded border-slate-300" checked>
+                                        <span>Sonido</span>
+                                    </label>
+                                    <button type="button" data-alarm-test
+                                            class="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer">
+                                        Probar
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div data-alarm-list class="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                                <p class="p-4 text-xs text-slate-400 text-center">Sin notificaciones recientes.</p>
+                            </div>
+                        </div>
+                    </div>
+
                     <a href="{{ route('settings.index') }}" class="text-xs font-medium text-slate-600 hover:text-slate-900 hidden sm:inline">
                         {{ $authUser->email }}
                     </a>
