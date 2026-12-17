@@ -7,9 +7,11 @@ namespace App\Http\Controllers;
 use App\Actions\Tasks\ChangeTaskStatusAction;
 use App\Actions\Tasks\CreateTaskAction;
 use App\Actions\Tasks\DeleteTaskAction;
+use App\Actions\Tasks\ReactivateTaskAction;
 use App\Actions\Tasks\UpdateTaskAction;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
+use Illuminate\Support\Carbon;
 use App\Http\Requests\Tasks\StoreTaskRequest;
 use App\Http\Requests\Tasks\UpdateTaskRequest;
 use App\Http\Requests\Tasks\UpdateTaskStatusRequest;
@@ -248,6 +250,34 @@ class TaskController extends Controller
         }
 
         return back()->with('status', "Estado actualizado a \"{$updatedTask->status->label()}\".");
+    }
+
+    public function reactivate(
+        Request $request,
+        Task $task,
+        ReactivateTaskAction $action,
+    ): RedirectResponse {
+        Gate::authorize('updateStatus', $task);
+
+        $validated = $request->validate([
+            'allocated_minutes' => ['nullable', 'integer', 'min:1', 'max:43200'],
+            'due_at' => ['nullable', 'date'],
+            'target_status' => ['nullable', 'string', 'in:pending,in_progress'],
+        ]);
+
+        /** @var User $actor */
+        $actor = $request->user();
+        $allocatedMinutes = isset($validated['allocated_minutes']) && $validated['allocated_minutes'] !== null
+            ? (int) $validated['allocated_minutes']
+            : null;
+        $dueAt = ! empty($validated['due_at']) ? Carbon::parse((string) $validated['due_at']) : null;
+        $targetStatus = isset($validated['target_status'])
+            ? TaskStatus::from((string) $validated['target_status'])
+            : TaskStatus::InProgress;
+
+        $reactivated = $action->execute($task, $actor, $allocatedMinutes, $dueAt, $targetStatus);
+
+        return back()->with('status', "Tarea \"{$reactivated->title}\" reactivada en estado \"{$reactivated->status->label()}\".");
     }
 
     public function destroy(Task $task, DeleteTaskAction $action): RedirectResponse

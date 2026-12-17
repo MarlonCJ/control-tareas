@@ -140,10 +140,24 @@
                                         <p class="text-[11px] text-emerald-700">{{ $task->completed_at->format('d/m/Y H:i') }}</p>
                                     @endif
                                 </div>
-                            @elseif($task->status === \App\Enums\TaskStatus::Incomplete && $task->closed_incomplete_at)
+                            @elseif($task->status === \App\Enums\TaskStatus::Incomplete)
                                 <div class="mt-3 rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-2 text-xs text-rose-900">
                                     <p class="font-semibold">Cerrada incompleta</p>
-                                    <p class="text-[11px] text-rose-700">{{ $task->closed_incomplete_at->format('d/m/Y H:i') }}</p>
+                                    @if($task->closed_incomplete_at)
+                                        <p class="text-[11px] text-rose-700">{{ $task->closed_incomplete_at->format('d/m/Y H:i') }}</p>
+                                    @endif
+                                    @can('updateStatus', $task)
+                                        <form method="POST" action="{{ route('tasks.reactivate', $task) }}" class="mt-2">
+                                            @csrf
+                                            <button type="submit"
+                                                    class="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-amber-500 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 transition cursor-pointer">
+                                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+                                                </svg>
+                                                Reactivar tarea
+                                            </button>
+                                        </form>
+                                    @endcan
                                 </div>
                             @endif
 

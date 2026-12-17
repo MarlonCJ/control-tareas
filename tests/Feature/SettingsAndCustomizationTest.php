@@ -141,5 +141,12 @@ class SettingsAndCustomizationTest extends TestCase
         $this->actingAs($regularUser)
             ->post(route('settings.desktop-agent.test'))
             ->assertRedirect(route('settings.index'));
+
+        if (PHP_OS_FAMILY === 'Windows') {
+            \Illuminate\Support\Facades\Process::assertRan(function ($process): bool {
+                return isset($process->environment['SystemRoot'])
+                    && $process->environment['SystemRoot'] !== '';
+            });
+        }
     }
 }

@@ -21,18 +21,11 @@ readonly class ChangeTaskStatusAction
             'status' => $newStatus,
         ];
 
+        $isWindowExpired = $this->isWindowExpired($task, $now);
+
         match ($newStatus) {
-            TaskStatus::Pending => $updates += [
-                'completed_by' => null,
-                'completed_at' => null,
-                'closed_incomplete_at' => null,
-            ],
-            TaskStatus::InProgress => $updates += [
-                'started_at' => $task->started_at ?? $now,
-                'completed_by' => null,
-                'completed_at' => null,
-                'closed_incomplete_at' => null,
-            ],
+            TaskStatus::Pending => $updates += $this->pendingUpdates($task, $now, $isWindowExpired),
+            TaskStatus::InProgress => $updates += $this->inProgressUpdates($task, $now, $previousStatus, $isWindowExpired),
             TaskStatus::Completed => $updates += [
                 'completed_by' => $actor?->id,
                 'completed_at' => $now,
@@ -55,5 +48,76 @@ readonly class ChangeTaskStatusAction
         }
 
         return $freshTask;
+    }
+
+    private function isWindowExpired(Task $task, Carbon $now): bool
+    {
+        if ($task->due_at !== null && $task->due_at->lessThanOrEqualTo($now)) {
+            return true;
+        }
+
+        if ($task->started_at !== null && $task->allocated_minutes !== null && $task->allocated_minutes > 0) {
+            return $task->started_at->copy()->addMinutes($task->allocated_minutes)->lessThanOrEqualTo($now);
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function pendingUpdates(Task $task, Carbon $now, bool $isWindowExpired): array
+    {
+        $updates = [
+            'completed_by' => null,
+            'completed_at' => null,
+            'closed_incomplete_at' => null,
+        ];
+
+        // Si el inicio ya pasó o la ventana ya venció, limpiamos las fechas vencidas
+        // para que syncScheduledStatuses() no vuelva a mover la tarea automáticamente.
+        if ($task->started_at !== null && $task->started_at->lessThanOrEqualTo($now)) {
+            $updates['started_at'] = null;
+        }
+
+        if ($isWindowExpired || ($task->due_at !== null && $task->due_at->lessThanOrEqualTo($now))) {
+            $updates['due_at'] = null;
+            $updates['started_at'] = null;
+        }
+
+        return $updates;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function inProgressUpdates(
+        Task $task,
+        Carbon $now,
+        TaskStatus $previousStatus,
+        bool $isWindowExpired,
+    ): array {
+        $updates = [
+            'started_at' => $task->started_at ?? $now,
+            'completed_by' => null,
+            'completed_at' => null,
+            'closed_incomplete_at' => null,
+        ];
+
+        // Al reactivar desde "No completada" con ventana vencida (o si el tiempo ya venció),
+        // reiniciamos el conteo desde ahora para evitar que vuelva a expirar de inmediato,
+        // respetando fechas futuras que el usuario haya personalizado explícitamente.
+        $hasFutureDue = $task->due_at !== null && $task->due_at->greaterThan($now);
+        if ($isWindowExpired || ($previousStatus === TaskStatus::Incomplete && ! $hasFutureDue)) {
+            $updates['started_at'] = $now;
+
+            if ($task->due_at !== null && $task->due_at->lessThanOrEqualTo($now)) {
+                $updates['due_at'] = $task->allocated_minutes !== null && $task->allocated_minutes > 0
+                    ? $now->copy()->addMinutes($task->allocated_minutes)
+                    : null;
+            }
+        }
+
+        return $updates;
     }
 }

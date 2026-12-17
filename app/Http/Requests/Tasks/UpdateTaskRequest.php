@@ -25,6 +25,11 @@ class UpdateTaskRequest extends FormRequest
      */
     public function rules(): array
     {
+        $dueAtRules = ['nullable', 'date'];
+        if ($this->filled('started_at')) {
+            $dueAtRules[] = 'after_or_equal:started_at';
+        }
+
         return [
             'title' => ['required', 'string', 'max:180'],
             'description' => ['nullable', 'string', 'max:5000'],
@@ -33,7 +38,7 @@ class UpdateTaskRequest extends FormRequest
             'priority' => ['required', 'string', Rule::in(TaskPriority::values())],
             'allocated_minutes' => ['nullable', 'integer', 'min:1', 'max:43200'],
             'started_at' => ['nullable', 'date'],
-            'due_at' => ['nullable', 'date', 'after_or_equal:started_at'],
+            'due_at' => $dueAtRules,
             'assignees' => ['nullable', 'array'],
             'assignees.*' => ['integer', Rule::exists('users', 'id')->where('is_active', true)],
         ];

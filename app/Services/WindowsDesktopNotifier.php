@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Process;
-
 readonly class WindowsDesktopNotifier
 {
+    public function __construct(
+        private WindowsPowerShell $powerShell,
+    ) {}
+
     public function send(string $title, string $body, string $type = 'task_started', bool $withSound = true): bool
     {
         if (PHP_OS_FAMILY !== 'Windows') {
@@ -105,15 +107,14 @@ PS;
 
         $encoded = base64_encode(mb_convert_encoding($script, 'UTF-16LE', 'UTF-8'));
 
-        $result = Process::timeout(15)->run([
-            'powershell.exe',
+        $result = $this->powerShell->run([
             '-NoProfile',
             '-NonInteractive',
             '-WindowStyle',
             'Hidden',
             '-EncodedCommand',
             $encoded,
-        ]);
+        ], 15);
 
         return $result->successful();
     }

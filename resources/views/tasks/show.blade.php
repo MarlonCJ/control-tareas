@@ -53,13 +53,41 @@
                     </div>
                 @elseif($task->status === \App\Enums\TaskStatus::Incomplete)
                     <div class="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-950">
-                        <h2 class="text-sm font-semibold">Tarea no completada</h2>
-                        <p class="text-sm mt-1">
-                            Marcada como incompleta
-                            @if($task->closed_incomplete_at)
-                                el <span class="font-semibold">{{ $task->closed_incomplete_at->format('d/m/Y H:i:s') }}</span>.
-                            @endif
-                        </p>
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div>
+                                <h2 class="text-sm font-semibold">Tarea no completada</h2>
+                                <p class="text-sm mt-1">
+                                    Marcada como incompleta
+                                    @if($task->closed_incomplete_at)
+                                        el <span class="font-semibold">{{ $task->closed_incomplete_at->format('d/m/Y H:i:s') }}</span>.
+                                    @endif
+                                </p>
+                            </div>
+                        </div>
+
+                        @can('updateStatus', $task)
+                            <form method="POST" action="{{ route('tasks.reactivate', $task) }}" class="mt-4 pt-4 border-t border-rose-200/80 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                                @csrf
+                                <div>
+                                    <label for="reactivate_minutes" class="block text-xs font-medium text-rose-900 mb-1">Nuevo tiempo (min)</label>
+                                    <input id="reactivate_minutes" name="allocated_minutes" type="number" min="1" max="43200"
+                                           value="{{ $task->allocated_minutes ?: 30 }}"
+                                           class="w-full rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-sm text-slate-900">
+                                </div>
+                                <div>
+                                    <label for="reactivate_status" class="block text-xs font-medium text-rose-900 mb-1">Reactivar como</label>
+                                    <select id="reactivate_status" name="target_status"
+                                            class="w-full rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-sm text-slate-900">
+                                        <option value="in_progress">En proceso (iniciar ahora)</option>
+                                        <option value="pending">Pendiente</option>
+                                    </select>
+                                </div>
+                                <button type="submit"
+                                        class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 transition cursor-pointer">
+                                    Reactivar tarea
+                                </button>
+                            </form>
+                        @endcan
                     </div>
                 @endif
             </div>

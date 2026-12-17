@@ -188,4 +188,115 @@ class WorkGroupsAndTasksTest extends TestCase
 
         $this->assertSoftDeleted('tasks', ['id' => $task->id]);
     }
+
+    public function test_moving_and_reactivating_expired_incomplete_task_persists_on_kanban_board(): void
+    {
+        $admin = User::factory()->create([
+            'role' => UserRole::Admin,
+            'is_active' => true,
+        ]);
+
+        $task = Task::query()->create([
+            'created_by' => $admin->id,
+            'title' => 'Articulos Sterling & Asociados',
+            'status' => TaskStatus::Incomplete,
+            'priority' => TaskPriority::High,
+            'allocated_minutes' => 30,
+            'started_at' => now()->subHours(2),
+            'due_at' => now()->subHour(),
+            'closed_incomplete_at' => now()->subHour(),
+        ]);
+
+        // 1) Mover desde "No completada" a "En proceso" y recargar tablero Kanban
+        $this->actingAs($admin)
+            ->patch(route('tasks.status.update', $task), [
+                'status' => TaskStatus::InProgress->value,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($admin)->get(route('modules.tasks'))->assertOk();
+
+        $task->refresh();
+        $this->assertEquals(TaskStatus::InProgress, $task->status);
+        $this->assertNull($task->closed_incomplete_at);
+        $this->assertTrue($task->due_at !== null && $task->due_at->isFuture());
+
+        // 2) Mover a "Pendiente" y confirmar que no se devuelve a "En proceso" ni "No completada"
+        $this->actingAs($admin)
+            ->patch(route('tasks.status.update', $task), [
+                'status' => TaskStatus::Pending->value,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($admin)->get(route('modules.tasks'))->assertOk();
+
+        $task->refresh();
+        $this->assertEquals(TaskStatus::Pending, $task->status);
+
+        // 3) Marcar como incompleta nuevamente y usar la opción "Reactivar tarea"
+        $task->update([
+            'status' => TaskStatus::Incomplete,
+            'started_at' => now()->subHours(3),
+            'due_at' => now()->subHours(2),
+            'closed_incomplete_at' => now()->subHours(2),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('tasks.reactivate', $task), [
+                'allocated_minutes' => 45,
+                'target_status' => TaskStatus::InProgress->value,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($admin)->get(route('modules.tasks'))->assertOk();
+
+        $task->refresh();
+        $this->assertEquals(TaskStatus::InProgress, $task->status);
+        $this->assertEquals(45, $task->allocated_minutes);
+        $this->assertNull($task->closed_incomplete_at);
+        $this->assertTrue($task->due_at !== null && $task->due_at->isFuture());
+    }
+
+    public function test_customizing_task_with_only_due_at_and_reactivating_status_applies_changes(): void
+    {
+        $admin = User::factory()->create([
+            'role' => UserRole::Admin,
+            'is_active' => true,
+        ]);
+
+        $task = Task::query()->create([
+            'created_by' => $admin->id,
+            'title' => 'Tarea vencida',
+            'status' => TaskStatus::Incomplete,
+            'priority' => TaskPriority::Medium,
+            'allocated_minutes' => 30,
+            'started_at' => now()->subHours(2),
+            'closed_incomplete_at' => now()->subHour(),
+        ]);
+
+        $newDueAt = now()->addHours(2)->format('Y-m-d\TH:i');
+
+        $this->actingAs($admin)
+            ->put(route('tasks.update', $task), [
+                'title' => 'Tarea personalizada',
+                'description' => 'Nueva descripción aplicada',
+                'status' => TaskStatus::InProgress->value,
+                'priority' => TaskPriority::Urgent->value,
+                'allocated_minutes' => 90,
+                'started_at' => '',
+                'due_at' => $newDueAt,
+                'assignees' => [$admin->id],
+            ])
+            ->assertRedirect(route('tasks.show', $task));
+
+        $this->actingAs($admin)->get(route('modules.tasks'))->assertOk();
+
+        $task->refresh();
+        $this->assertEquals('Tarea personalizada', $task->title);
+        $this->assertEquals(TaskStatus::InProgress, $task->status);
+        $this->assertEquals(TaskPriority::Urgent, $task->priority);
+        $this->assertEquals(90, $task->allocated_minutes);
+        $this->assertNotNull($task->due_at);
+        $this->assertNull($task->closed_incomplete_at);
+    }
 }

@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Process;
-
 readonly class WindowsAgentManager
 {
     private const string TASK_NAME = 'ControlTareas-AlarmAgent';
 
     public function __construct(
         private WindowsDesktopNotifier $desktopNotifier,
+        private WindowsPowerShell $powerShell,
     ) {}
 
     /**
@@ -38,17 +37,16 @@ PS;
 
         $encoded = base64_encode(mb_convert_encoding($checkScript, 'UTF-16LE', 'UTF-8'));
 
-        $result = Process::timeout(10)->run([
-            'powershell.exe',
+        $result = $this->powerShell->run([
             '-NoProfile',
             '-NonInteractive',
             '-WindowStyle',
             'Hidden',
             '-EncodedCommand',
             $encoded,
-        ]);
+        ], 15);
 
-        $output = trim($result->output());
+        $output = $this->powerShell->cleanOutput($result->output());
         [$installedFlag, $runningFlag] = array_pad(explode('|', $output), 2, '0');
 
         return [
@@ -72,8 +70,7 @@ PS;
 
         $scriptPath = base_path('scripts/windows/install-alarm-agent.ps1');
 
-        $result = Process::timeout(20)->run([
-            'powershell.exe',
+        $result = $this->powerShell->run([
             '-NoProfile',
             '-NonInteractive',
             '-ExecutionPolicy',
@@ -84,12 +81,14 @@ PS;
             $scriptPath,
             '-TaskName',
             self::TASK_NAME,
-        ]);
+        ], 25);
 
         if (! $result->successful()) {
+            $detail = $this->powerShell->cleanOutput($result->errorOutput() ?: $result->output());
+
             return [
                 'ok' => false,
-                'message' => 'No se pudo activar el agente en Windows: '.trim($result->errorOutput() ?: $result->output()),
+                'message' => 'No se pudo activar el agente en Windows: '.$detail,
             ];
         }
 
@@ -113,8 +112,7 @@ PS;
 
         $scriptPath = base_path('scripts/windows/uninstall-alarm-agent.ps1');
 
-        $result = Process::timeout(20)->run([
-            'powershell.exe',
+        $result = $this->powerShell->run([
             '-NoProfile',
             '-NonInteractive',
             '-ExecutionPolicy',
@@ -125,12 +123,16 @@ PS;
             $scriptPath,
             '-TaskName',
             self::TASK_NAME,
-        ]);
+        ], 25);
 
         if (! $result->successful()) {
+            $detail = $this->powerShell->cleanOutput($result->errorOutput() ?: $result->output());
+
             return [
                 'ok' => false,
-                'message' => 'No se pudo desactivar el agente en Windows.',
+                'message' => $detail !== ''
+                    ? 'No se pudo desactivar el agente en Windows: '.$detail
+                    : 'No se pudo desactivar el agente en Windows.',
             ];
         }
 
