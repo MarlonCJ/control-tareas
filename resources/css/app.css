@@ -1,9 +1,42 @@
 @import 'tailwindcss';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
+@source '../../storage/framework/views/*.blade.php';
 
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+}
+
+.app-sidebar {
+    background-color: var(--app-sidebar-bg, #0f172a);
+    color: var(--app-sidebar-text, #e2e8f0);
+}
+
+.app-sidebar-link {
+    color: var(--app-sidebar-text, #e2e8f0);
+    opacity: 0.85;
+}
+
+.app-sidebar-link:hover {
+    opacity: 1;
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.app-sidebar-link-active {
+    background-color: var(--app-accent, #4f46e5);
+    color: #ffffff;
+    opacity: 1;
+}
+
+.sidebar-collapsed [data-sidebar-label] {
+    display: none;
+}
+
+.sidebar-collapsed .app-sidebar-desktop {
+    width: 5rem;
+}
+
+.sidebar-collapsed .app-main-wrapper {
+    padding-left: 5rem;
 }

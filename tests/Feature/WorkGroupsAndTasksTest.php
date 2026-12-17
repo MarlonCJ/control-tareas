@@ -1,0 +1,167 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Enums\ModuleKey;
+use App\Enums\TaskPriority;
+use App\Enums\TaskStatus;
+use App\Enums\UserRole;
+use App\Enums\WorkGroupRole;
+use App\Models\Module;
+use App\Models\Task;
+use App\Models\User;
+use App\Models\WorkGroup;
+use Database\Seeders\ModuleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class WorkGroupsAndTasksTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(ModuleSeeder::class);
+    }
+
+    private function createUserWithModules(array $moduleKeys, UserRole $role = UserRole::User): User
+    {
+        $user = User::factory()->create([
+            'role' => $role,
+            'is_active' => true,
+        ]);
+
+        $moduleIds = Module::query()
+            ->whereIn('key', array_map(fn (ModuleKey $k): string => $k->value, $moduleKeys))
+            ->pluck('id');
+
+        foreach ($moduleIds as $moduleId) {
+            $user->modules()->attach($moduleId, ['enabled' => true]);
+        }
+
+        return $user;
+    }
+
+    public function test_user_can_create_work_group_and_outsider_cannot_view_it(): void
+    {
+        $leader = $this->createUserWithModules([ModuleKey::WorkGroups, ModuleKey::Tasks]);
+        $member = $this->createUserWithModules([ModuleKey::WorkGroups, ModuleKey::Tasks]);
+        $outsider = $this->createUserWithModules([ModuleKey::WorkGroups, ModuleKey::Tasks]);
+
+        $response = $this->actingAs($leader)->post(route('work-groups.store'), [
+            'name' => 'Equipo Ingeniería',
+            'description' => 'Grupo de proyecto semestral',
+            'is_active' => '1',
+            'members' => [$leader->id, $member->id],
+            'member_roles' => [
+                $leader->id => WorkGroupRole::Leader->value,
+                $member->id => WorkGroupRole::Member->value,
+            ],
+        ]);
+
+        $group = WorkGroup::query()->where('name', 'Equipo Ingeniería')->firstOrFail();
+        $response->assertRedirect(route('work-groups.show', $group));
+
+        $this->actingAs($member)->get(route('work-groups.show', $group))->assertOk();
+        $this->actingAs($outsider)->get(route('work-groups.show', $group))->assertForbidden();
+    }
+
+    public function test_group_task_tracks_exact_user_who_completed_it(): void
+    {
+        $leader = $this->createUserWithModules([ModuleKey::WorkGroups, ModuleKey::Tasks]);
+        $member = $this->createUserWithModules([ModuleKey::WorkGroups, ModuleKey::Tasks]);
+        $outsider = $this->createUserWithModules([ModuleKey::Tasks]);
+
+        $group = WorkGroup::query()->create([
+            'name' => 'Equipo Backend',
+            'slug' => 'equipo-backend',
+            'created_by' => $leader->id,
+            'is_active' => true,
+        ]);
+        $group->members()->attach([
+            $leader->id => ['role' => WorkGroupRole::Leader->value],
+            $member->id => ['role' => WorkGroupRole::Member->value],
+        ]);
+
+        $createResponse = $this->actingAs($leader)->post(route('tasks.store'), [
+            'title' => 'Diseñar API de reportes',
+            'description' => 'Endpoints REST con paginación',
+            'work_group_id' => $group->id,
+            'status' => TaskStatus::Pending->value,
+            'priority' => TaskPriority::High->value,
+            'allocated_minutes' => 90,
+            'assignees' => [$leader->id, $member->id],
+        ]);
+
+        $createResponse->assertRedirect(route('modules.tasks'));
+
+        $task = Task::query()->where('title', 'Diseñar API de reportes')->firstOrFail();
+        $this->assertEquals($leader->id, $task->created_by);
+        $this->assertCount(2, $task->assignees);
+
+        // Outsider cannot view or change status
+        $this->actingAs($outsider)->get(route('tasks.show', $task))->assertForbidden();
+        $this->actingAs($outsider)->patch(route('tasks.status.update', $task), [
+            'status' => TaskStatus::Completed->value,
+        ])->assertForbidden();
+
+        // Group member marks task as completed
+        $this->actingAs($member)->patchJson(route('tasks.status.update', $task), [
+            'status' => TaskStatus::Completed->value,
+        ])->assertOk()->assertJson([
+            'status' => TaskStatus::Completed->value,
+            'completed_by' => $member->name,
+        ]);
+
+        $task->refresh();
+        $this->assertEquals(TaskStatus::Completed, $task->status);
+        $this->assertEquals($member->id, $task->completed_by);
+        $this->assertNotNull($task->completed_at);
+
+        // Traceability visible on Kanban board and WorkGroup detail
+        $this->actingAs($leader)
+            ->get(route('modules.tasks'))
+            ->assertOk()
+            ->assertSee('Completada por: '.$member->name);
+
+        $this->actingAs($leader)
+            ->get(route('work-groups.show', $group))
+            ->assertOk()
+            ->assertSee('Completada por: '.$member->name);
+    }
+
+    public function test_marking_task_incomplete_records_closed_incomplete_timestamp_and_soft_delete_works(): void
+    {
+        $user = $this->createUserWithModules([ModuleKey::Tasks]);
+
+        $task = Task::query()->create([
+            'created_by' => $user->id,
+            'title' => 'Ensayo de Arquitectura',
+            'status' => TaskStatus::InProgress,
+            'priority' => TaskPriority::Medium,
+            'allocated_minutes' => 45,
+        ]);
+        $task->assignees()->attach($user->id);
+
+        $this->actingAs($user)
+            ->patch(route('tasks.status.update', $task), [
+                'status' => TaskStatus::Incomplete->value,
+            ])
+            ->assertRedirect();
+
+        $task->refresh();
+        $this->assertEquals(TaskStatus::Incomplete, $task->status);
+        $this->assertNull($task->completed_by);
+        $this->assertNull($task->completed_at);
+        $this->assertNotNull($task->closed_incomplete_at);
+
+        $this->actingAs($user)
+            ->delete(route('tasks.destroy', $task))
+            ->assertRedirect(route('modules.tasks'));
+
+        $this->assertSoftDeleted('tasks', ['id' => $task->id]);
+    }
+}
