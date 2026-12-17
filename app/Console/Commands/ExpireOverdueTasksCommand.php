@@ -15,9 +15,9 @@ class ExpireOverdueTasksCommand extends Command
 
     public function handle(TaskTrafficLightService $trafficLightService): int
     {
-        $count = $trafficLightService->expireOverdueTasks();
+        $result = $trafficLightService->syncScheduledStatuses();
 
-        $this->info("Tareas vencidas marcadas como incompletas: {$count}");
+        $this->info("Tareas vencidas marcadas como incompletas: {$result['expired']}");
 
         return self::SUCCESS;
     }

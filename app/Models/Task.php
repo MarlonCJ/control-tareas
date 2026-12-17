@@ -61,6 +61,14 @@ class Task extends Model
     }
 
     /**
+     * @return BelongsTo<RecurringTask, $this>
+     */
+    public function recurringTask(): BelongsTo
+    {
+        return $this->belongsTo(RecurringTask::class);
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function creator(): BelongsTo

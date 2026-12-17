@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\RecurringTaskCalendarService;
 use App\Services\TaskTrafficLightService;
 use App\Services\TimelineService;
 use Illuminate\Http\Request;
@@ -16,11 +17,13 @@ class TimelineController extends Controller
     public function __construct(
         private readonly TimelineService $timelineService,
         private readonly TaskTrafficLightService $trafficLightService,
+        private readonly RecurringTaskCalendarService $recurringService,
     ) {}
 
     public function index(Request $request): View
     {
-        $this->trafficLightService->expireOverdueTasks();
+        $this->recurringService->generateDueInstances();
+        $this->trafficLightService->syncScheduledStatuses();
 
         /** @var User $user */
         $user = $request->user();

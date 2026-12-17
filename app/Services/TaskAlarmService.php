@@ -67,8 +67,9 @@ readonly class TaskAlarmService
     {
         $now ??= Carbon::now();
 
-        // First expire overdue tasks so incomplete alarms are generated promptly
-        $this->trafficLightService->expireOverdueTasks($now);
+        // Generate recurring tasks due today and sync scheduled state transitions
+        app(RecurringTaskCalendarService::class)->generateDueInstances($now);
+        $this->trafficLightService->syncScheduledStatuses($now);
 
         $activeTasks = $this->taskQueryService
             ->visibleTo($user)

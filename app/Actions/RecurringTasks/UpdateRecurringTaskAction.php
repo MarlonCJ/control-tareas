@@ -47,7 +47,10 @@ readonly class UpdateRecurringTaskAction
 
             $recurringTask->assignees()->sync($assigneeIds);
 
-            return $recurringTask->refresh();
+            $fresh = $recurringTask->refresh();
+            app(\App\Services\RecurringTaskCalendarService::class)->generateDueInstances(null, $fresh);
+
+            return $fresh;
         });
     }
 }

@@ -52,6 +52,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
 
     Route::middleware('module:'.ModuleKey::Tasks->value)->group(function (): void {
         Route::get('/tasks', [TaskController::class, 'index'])->name('modules.tasks');
+        Route::get('/tasks/traceability', [TaskController::class, 'traceability'])->name('tasks.traceability');
         Route::get('/tasks/create', [TaskController::class, 'create'])->name('tasks.create');
         Route::post('/tasks', [TaskController::class, 'store'])->name('tasks.store');
         Route::get('/tasks/{task}', [TaskController::class, 'show'])->name('tasks.show');

@@ -53,6 +53,8 @@ readonly class CreateRecurringTaskAction
 
             $recurringTask->assignees()->sync($assigneeIds);
 
+            app(\App\Services\RecurringTaskCalendarService::class)->generateDueInstances(null, $recurringTask);
+
             return $recurringTask;
         });
     }

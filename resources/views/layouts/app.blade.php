@@ -86,7 +86,7 @@
                         $key = $mod->key->value;
                         $routeName = 'modules.' . $key;
                         $isActive = match ($key) {
-                            'tasks' => request()->routeIs('modules.tasks', 'tasks.*'),
+                            'tasks' => request()->routeIs('modules.tasks', 'tasks.create', 'tasks.show', 'tasks.edit'),
                             'recurring_tasks' => request()->routeIs('modules.recurring_tasks', 'recurring-tasks.*'),
                             'work_groups' => request()->routeIs('modules.work_groups', 'work-groups.*'),
                             'study_planner' => request()->routeIs('modules.study_planner', 'study-planner.*'),
@@ -119,6 +119,16 @@
                         @endif
                         <span data-sidebar-label class="truncate">{{ $mod->name }}</span>
                     </a>
+
+                    @if($key === 'tasks')
+                        <a href="{{ route('tasks.traceability') }}" title="Trazabilidad de Tareas"
+                           class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition {{ request()->routeIs('tasks.traceability') ? 'app-sidebar-link-active' : 'app-sidebar-link' }}">
+                            <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 0 1 0 3.75H5.625a1.875 1.875 0 0 1 0-3.75Z" />
+                            </svg>
+                            <span data-sidebar-label class="truncate">Trazabilidad</span>
+                        </a>
+                    @endif
                 @endforeach
 
                 <p data-sidebar-label class="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider opacity-50">

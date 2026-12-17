@@ -15,6 +15,7 @@ use App\Http\Requests\Tasks\UpdateTaskRequest;
 use App\Http\Requests\Tasks\UpdateTaskStatusRequest;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\RecurringTaskCalendarService;
 use App\Services\TaskQueryService;
 use App\Services\TaskTrafficLightService;
 use Illuminate\Http\JsonResponse;
@@ -28,13 +29,15 @@ class TaskController extends Controller
     public function __construct(
         private readonly TaskQueryService $taskQueryService,
         private readonly TaskTrafficLightService $trafficLightService,
+        private readonly RecurringTaskCalendarService $recurringService,
     ) {}
 
     public function index(Request $request): View
     {
         Gate::authorize('viewAny', Task::class);
 
-        $this->trafficLightService->expireOverdueTasks();
+        $this->recurringService->generateDueInstances();
+        $this->trafficLightService->syncScheduledStatuses();
 
         /** @var User $user */
         $user = $request->user();
@@ -61,6 +64,88 @@ class TaskController extends Controller
             'priorities' => TaskPriority::cases(),
             'workGroups' => $this->taskQueryService->availableWorkGroupsFor($user),
             'filters' => $filters,
+        ]);
+    }
+
+    public function traceability(Request $request): View
+    {
+        Gate::authorize('viewAny', Task::class);
+
+        $this->recurringService->generateDueInstances();
+        $this->trafficLightService->syncScheduledStatuses();
+
+        /** @var User $user */
+        $user = $request->user();
+
+        $statusFilter = trim((string) $request->string('status'));
+        $originFilter = trim((string) $request->string('origin'));
+        $workGroupId = $request->filled('work_group_id') ? (int) $request->input('work_group_id') : null;
+        $dateFrom = trim((string) $request->string('date_from'));
+        $dateTo = trim((string) $request->string('date_to'));
+        $search = trim((string) $request->string('q'));
+
+        $baseQuery = $this->taskQueryService->visibleTo($user);
+
+        // Summary counters over all visible tasks
+        $summaryCounts = [
+            'total' => (clone $baseQuery)->count(),
+            'pending' => (clone $baseQuery)->where('status', TaskStatus::Pending->value)->count(),
+            'in_progress' => (clone $baseQuery)->where('status', TaskStatus::InProgress->value)->count(),
+            'completed' => (clone $baseQuery)->where('status', TaskStatus::Completed->value)->count(),
+            'incomplete' => (clone $baseQuery)->where('status', TaskStatus::Incomplete->value)->count(),
+        ];
+
+        $query = $this->taskQueryService
+            ->visibleTo($user)
+            ->with('recurringTask');
+
+        if ($statusFilter !== '' && TaskStatus::tryFrom($statusFilter) !== null) {
+            $query->where('status', $statusFilter);
+        }
+
+        if ($originFilter === 'recurring') {
+            $query->whereNotNull('recurring_task_id');
+        } elseif ($originFilter === 'manual') {
+            $query->whereNull('recurring_task_id');
+        }
+
+        if ($workGroupId !== null) {
+            $query->where('work_group_id', $workGroupId);
+        }
+
+        if ($dateFrom !== '') {
+            $query->whereDate('created_at', '>=', $dateFrom);
+        }
+
+        if ($dateTo !== '') {
+            $query->whereDate('created_at', '<=', $dateTo);
+        }
+
+        if ($search !== '') {
+            $query->where(function ($sub) use ($search): void {
+                $sub->where('title', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%");
+            });
+        }
+
+        $tasks = $query
+            ->orderByDesc('updated_at')
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('tasks.traceability', [
+            'tasks' => $tasks,
+            'summary' => $summaryCounts,
+            'statuses' => TaskStatus::cases(),
+            'workGroups' => $this->taskQueryService->availableWorkGroupsFor($user),
+            'filters' => [
+                'status' => $statusFilter,
+                'origin' => $originFilter,
+                'work_group_id' => $workGroupId,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+                'q' => $search,
+            ],
         ]);
     }
 

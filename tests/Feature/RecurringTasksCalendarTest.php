@@ -128,4 +128,45 @@ class RecurringTasksCalendarTest extends TestCase
 
         $this->assertSoftDeleted('recurring_tasks', ['id' => $rt->id]);
     }
+
+    public function test_recurring_task_appears_automatically_in_tasks_and_transitions_status_with_traceability(): void
+    {
+        $user = $this->createUserWithRecurringModule();
+        $tasksModule = Module::query()->where('key', ModuleKey::Tasks->value)->firstOrFail();
+        $user->modules()->attach($tasksModule->id, ['enabled' => true]);
+
+        $now = Carbon::now();
+        $scheduledStart = $now->copy()->subMinutes(10);
+
+        // Create a daily recurring task that started 10 minutes ago and lasts 60 minutes
+        $this->actingAs($user)->post(route('recurring-tasks.store'), [
+            'title' => 'Control operativo diario',
+            'priority' => TaskPriority::High->value,
+            'frequency' => RecurrenceFrequency::Daily->value,
+            'interval_every' => 1,
+            'start_date' => $now->toDateString(),
+            'scheduled_time' => $scheduledStart->format('H:i'),
+            'allocated_minutes' => 60,
+            'color' => '#4f46e5',
+            'is_active' => '1',
+            'assignees' => [$user->id],
+        ])->assertRedirect(route('modules.recurring_tasks'));
+
+        // Opening Gestión de Tareas automatically transitions it to in_progress
+        $this->actingAs($user)
+            ->get(route('modules.tasks'))
+            ->assertOk()
+            ->assertSee('Control operativo diario')
+            ->assertSee('Recurrente');
+
+        $generatedTask = Task::query()->where('title', 'Control operativo diario')->firstOrFail();
+        $this->assertEquals(\App\Enums\TaskStatus::InProgress, $generatedTask->status);
+
+        // Traceability page displays it and supports filtering by status and origin
+        $this->actingAs($user)
+            ->get(route('tasks.traceability', ['origin' => 'recurring', 'status' => 'in_progress']))
+            ->assertOk()
+            ->assertSee('Control operativo diario')
+            ->assertSee('Trazabilidad de Tareas');
+    }
 }

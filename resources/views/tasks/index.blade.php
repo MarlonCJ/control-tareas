@@ -9,10 +9,16 @@
             <p class="text-sm text-slate-600 mt-1">Arrastra tarjetas o cambia su estado para registrar avances y trazabilidad.</p>
         </div>
 
-        <a href="{{ route('tasks.create') }}"
-           class="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
-            + Nueva tarea
-        </a>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('tasks.traceability') }}"
+               class="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+                Ver trazabilidad
+            </a>
+            <a href="{{ route('tasks.create') }}"
+               class="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
+                + Nueva tarea
+            </a>
+        </div>
     </div>
 
     <form method="GET" action="{{ route('modules.tasks') }}" class="mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-white p-4 rounded-2xl border border-slate-200">
@@ -95,12 +101,19 @@
                                 </span>
                             </div>
 
-                            @if($task->workGroup)
-                                <div class="mb-2">
-                                    <a href="{{ route('work-groups.show', $task->workGroup) }}"
-                                       class="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100">
-                                        Grupo: {{ $task->workGroup->name }}
-                                    </a>
+                            @if($task->workGroup || $task->recurring_task_id)
+                                <div class="mb-2 flex flex-wrap gap-1.5">
+                                    @if($task->recurring_task_id)
+                                        <span class="inline-flex items-center rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700">
+                                            Recurrente
+                                        </span>
+                                    @endif
+                                    @if($task->workGroup)
+                                        <a href="{{ route('work-groups.show', $task->workGroup) }}"
+                                           class="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100">
+                                            Grupo: {{ $task->workGroup->name }}
+                                        </a>
+                                    @endif
                                 </div>
                             @endif
 

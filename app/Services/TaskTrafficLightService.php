@@ -121,6 +121,40 @@ readonly class TaskTrafficLightService
         return [null, null];
     }
 
+    /**
+     * @return array{started: int, expired: int}
+     */
+    public function syncScheduledStatuses(?Carbon $now = null): array
+    {
+        $now ??= Carbon::now();
+        $startedCount = 0;
+
+        // 1) Pasar automáticamente de pending -> in_progress cuando llega started_at y aún no venció
+        $readyToStart = Task::query()
+            ->where('status', TaskStatus::Pending->value)
+            ->whereNotNull('started_at')
+            ->where('started_at', '<=', $now)
+            ->get();
+
+        foreach ($readyToStart as $task) {
+            [, $end] = $this->resolveWindow($task);
+            if ($end !== null && $end->lessThanOrEqualTo($now)) {
+                continue;
+            }
+
+            $this->changeTaskStatusAction->execute($task, TaskStatus::InProgress);
+            $startedCount++;
+        }
+
+        // 2) Pasar automáticamente a incomplete cuando vence el tiempo
+        $expiredCount = $this->expireOverdueTasks($now);
+
+        return [
+            'started' => $startedCount,
+            'expired' => $expiredCount,
+        ];
+    }
+
     public function expireOverdueTasks(?Carbon $now = null): int
     {
         $now ??= Carbon::now();
